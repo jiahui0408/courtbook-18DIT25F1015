@@ -11,21 +11,57 @@ declare(strict_types=1);
  * Academic Session: Session II : 2026/2027
  */
 
-namespace CourtBook\Booking;
+namespace App\Booking;
+
+use InvalidArgumentException;
 
 final class FeeCalculator
 {
-    public static function calculate(float $ratePerHour, int $hours, bool $isMember = false): array
-    {
-        $hours = max(1, $hours);
-        $subtotal = round($ratePerHour * $hours, 2);
-        $discount = $isMember ? round($subtotal * 0.10, 2) : 0.00;
-        $total = round($subtotal - $discount, 2);
+    private array $courts;
 
-        return [
-            'subtotal' => $subtotal,
-            'discount' => $discount,
-            'total' => $total,
-        ];
+    public function __construct(array $courts)
+    {
+        $this->courts = $courts;
+    }
+
+    public function calculateBookingFee(string $courtId, string $startTime, int $hours): float
+    {
+        if (!isset($this->courts[$courtId])) {
+            throw new InvalidArgumentException("Invalid court ID: {$courtId}");
+        }
+
+        if ($hours < 1 || $hours > 4) {
+            throw new InvalidArgumentException('Booking duration must be between 1 and 4 hours.');
+        }
+
+        if (!preg_match('/^(0[8-9]|1[0-9]|2[0-1]):00$/', $startTime)) {
+            throw new InvalidArgumentException('Start time must be a full hour between 08:00 and 21:00.');
+        }
+
+        $startHour = (int)substr($startTime, 0, 2);
+        $endHour = $startHour + $hours;
+
+        if ($startHour < 8 || $endHour > 22) {
+            throw new InvalidArgumentException('Booking must start from 08:00 and end by 22:00.');
+        }
+
+        $court = $this->courts[$courtId];
+        $normalRate = (float)$court['normalRate'];
+        $peakRate = (float)$court['peakRate'];
+
+        $subtotal = 0.0;
+        for ($h = $startHour; $h < $endHour; $h++) {
+            if ($h >= 17 && $h < 22) {
+                $subtotal += $peakRate;
+            } else {
+                $subtotal += $normalRate;
+            }
+        }
+
+        if ($hours >= 3) {
+            $subtotal *= 0.90;
+        }
+
+        return round($subtotal, 2);
     }
 }

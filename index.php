@@ -12,174 +12,59 @@ declare(strict_types=1);
  */
 
 require_once __DIR__ . '/includes/config.php';
-require_once __DIR__ . '/src/Booking/FeeCalculator.php';
-
-use CourtBook\Booking\FeeCalculator;
+require_once __DIR__ . '/includes/auth.php';
 
 $courts = require __DIR__ . '/data/courts.php';
-$errors = [];
-$bookingResult = null;
+$user = current_user();
+$cartCount = is_array($_SESSION['cart'] ?? null) ? count($_SESSION['cart']) : 0;
 
-$sampleCourt = $courts['C01'] ?? reset($courts);
-$sampleCalc = $sampleCourt
-    ? FeeCalculator::calculate((float)$sampleCourt['peakRate'], 3, true)
-    : null;
-
-$input = [
-    'customer_name' => '',
-    'court_id' => array_key_first($courts),
-    'booking_date' => date('Y-m-d'),
-    'hours' => '1',
-    'member' => false,
-];
-
-if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    if (!verify_csrf($_POST['csrf_token'] ?? null)) {
-        $errors[] = 'Invalid CSRF token. Please refresh and try again.';
-    }
-
-    $input['customer_name'] = trim((string)($_POST['customer_name'] ?? ''));
-    $input['court_id'] = (string)($_POST['court_id'] ?? '');
-    $input['booking_date'] = trim((string)($_POST['booking_date'] ?? ''));
-    $input['hours'] = trim((string)($_POST['hours'] ?? '1'));
-    $input['member'] = isset($_POST['member']);
-
-    if ($input['customer_name'] === '' || mb_strlen($input['customer_name']) < 2) {
-        $errors[] = 'Please enter a valid customer name (at least 2 characters).';
-    }
-
-    if (!isset($courts[$input['court_id']])) {
-        $errors[] = 'Please select a valid court.';
-    }
-
-    $dateObj = DateTime::createFromFormat('Y-m-d', $input['booking_date']);
-    if (!$dateObj || $dateObj->format('Y-m-d') !== $input['booking_date']) {
-        $errors[] = 'Please enter a valid booking date.';
-    }
-
-    $hoursInt = filter_var($input['hours'], FILTER_VALIDATE_INT, [
-        'options' => ['min_range' => 1, 'max_range' => 8],
-    ]);
-    if ($hoursInt === false) {
-        $errors[] = 'Duration must be an integer between 1 and 8 hours.';
-    }
-
-    if ($errors === []) {
-        $court = $courts[$input['court_id']];
-        $calc = FeeCalculator::calculate((float)$court['normalRate'], (int)$hoursInt, $input['member']);
-
-        $bookingResult = [
-            'customer_name' => $input['customer_name'],
-            'court_name' => $court['name'],
-            'booking_date' => $input['booking_date'],
-            'hours' => (int)$hoursInt,
-            'member' => $input['member'],
-            'subtotal' => $calc['subtotal'],
-            'discount' => $calc['discount'],
-            'total' => $calc['total'],
-        ];
-
-        write_app_log(sprintf(
-            'BOOKING | user=%s | court=%s | date=%s | hours=%d | total=%.2f',
-            $input['customer_name'],
-            $court['name'],
-            $input['booking_date'],
-            $hoursInt,
-            $calc['total']
-        ));
-    }
-}
-
-$pageTitle = 'CourtBook - Courts';
-require __DIR__ . '/includes/header.php';
+require_once __DIR__ . '/includes/header.php';
 ?>
 
-<h1>CourtBook - Courts</h1>
-
-<div class="alert-info">
-    <?php if ($sampleCourt && $sampleCalc): ?>
-        Sample calculation (<?= e($sampleCourt['id']) ?> <?= e($sampleCourt['name']) ?>, 16:00, 3 hours with peak &amp; 10% discount):
-        <strong>RM <?= e(number_format((float)$sampleCalc['total'], 2)) ?></strong>
-    <?php else: ?>
-        Sample calculation: Unable to calculate sample fee at this moment.
-    <?php endif; ?>
+<div class="d-flex flex-wrap justify-content-between align-items-center mb-4">
+    <div>
+        <h1 class="h3 mb-1">CourtBook — Available Courts</h1>
+        <p class="text-muted mb-0">
+            <?php if ($user !== null): ?>
+                Signed in as <strong><?= e($user['name']) ?></strong> (<?= e($user['email']) ?>)
+            <?php else: ?>
+                Please <a href="login.php">log in</a> to book courts and manage your cart.
+            <?php endif; ?>
+        </p>
+    </div>
+    <div class="d-flex gap-2 mt-2 mt-md-0">
+        <a href="booking_form.php" class="btn btn-primary">Book a Court</a>
+        <a href="cart.php" class="btn btn-outline-secondary">Cart (<?= $cartCount ?>)</a>
+        <?php if ($user !== null): ?>
+            <a href="logout.php" class="btn btn-outline-danger">Logout</a>
+        <?php else: ?>
+            <a href="login.php" class="btn btn-outline-primary">Login</a>
+        <?php endif; ?>
+    </div>
 </div>
 
-<div class="grid">
+<div class="row g-3">
     <?php foreach ($courts as $court): ?>
-        <div class="card">
-            <h2><?= e($court['name']) ?></h2>
-            <div>ID: <?= e($court['id']) ?></div>
-            <div>Type: <?= e($court['type']) ?></div>
-            <div>Normal: RM <?= e(number_format((float)$court['normalRate'], 2)) ?>/hr</div>
-            <div>Peak (17:00-22:00): RM <?= e(number_format((float)$court['peakRate'], 2)) ?>/hr</div>
+        <div class="col-md-6 col-lg-4">
+            <div class="card h-100 shadow-sm">
+                <div class="card-body d-flex flex-column">
+                    <div class="d-flex justify-content-between align-items-start mb-2">
+                        <h2 class="h5 card-title mb-0"><?= e((string)$court['name']) ?></h2>
+                        <span class="badge bg-secondary"><?= e((string)$court['type']) ?></span>
+                    </div>
+                    <p class="text-muted small mb-2">Court ID: <?= e((string)$court['id']) ?></p>
+                    <ul class="list-unstyled small mb-4">
+                        <li>Normal Rate: <strong>RM <?= number_format((float)$court['normalRate'], 2) ?></strong> / hr</li>
+                        <li>Peak Rate (17:00–22:00): <strong>RM <?= number_format((float)$court['peakRate'], 2) ?></strong> / hr</li>
+                        <li>Discount: <strong>10% off</strong> for 3+ hours</li>
+                    </ul>
+                    <div class="mt-auto">
+                        <a href="booking_form.php" class="btn btn-sm btn-outline-primary w-100">Select & Book</a>
+                    </div>
+                </div>
+            </div>
         </div>
     <?php endforeach; ?>
 </div>
 
-<h2>Book a Court</h2>
-
-<?php if ($errors !== []): ?>
-    <div class="alert-error">
-        <ul>
-            <?php foreach ($errors as $err): ?>
-                <li><?= e($err) ?></li>
-            <?php endforeach; ?>
-        </ul>
-    </div>
-<?php endif; ?>
-
-<?php if ($bookingResult !== null): ?>
-    <div class="alert-ok">
-        <strong>Booking Confirmed</strong><br>
-        Customer: <?= e($bookingResult['customer_name']) ?><br>
-        Court: <?= e($bookingResult['court_name']) ?><br>
-        Date: <?= e($bookingResult['booking_date']) ?><br>
-        Duration: <?= e((string)$bookingResult['hours']) ?> hour(s)<br>
-        Subtotal: RM <?= e(number_format($bookingResult['subtotal'], 2)) ?><br>
-        Member Discount: -RM <?= e(number_format($bookingResult['discount'], 2)) ?><br>
-        <strong>Total Payable: RM <?= e(number_format($bookingResult['total'], 2)) ?></strong>
-    </div>
-<?php endif; ?>
-
-<form method="post" action="index.php" novalidate>
-    <input type="hidden" name="csrf_token" value="<?= e(csrf_token()) ?>">
-
-    <div class="field">
-        <label for="customer_name">Customer Name</label>
-        <input id="customer_name" name="customer_name" type="text" value="<?= e($input['customer_name']) ?>" required>
-    </div>
-
-    <div class="field">
-        <label for="court_id">Court</label>
-        <select id="court_id" name="court_id">
-            <?php foreach ($courts as $id => $court): ?>
-                <option value="<?= e($id) ?>" <?= $input['court_id'] === $id ? 'selected' : '' ?>>
-                    <?= e($court['name']) ?> (RM <?= e(number_format((float)$court['normalRate'], 2)) ?>/hr)
-                </option>
-            <?php endforeach; ?>
-        </select>
-    </div>
-
-    <div class="field">
-        <label for="booking_date">Booking Date</label>
-        <input id="booking_date" name="booking_date" type="date" value="<?= e($input['booking_date']) ?>" required>
-    </div>
-
-    <div class="field">
-        <label for="hours">Hours (1-8)</label>
-        <input id="hours" name="hours" type="number" min="1" max="8" value="<?= e($input['hours']) ?>" required>
-    </div>
-
-    <div class="field">
-        <label>
-            <input type="checkbox" name="member" value="1" <?= $input['member'] ? 'checked' : '' ?>>
-            Member (10% discount)
-        </label>
-    </div>
-
-    <button type="submit">Submit Booking</button>
-</form>
-
-<?php
-require __DIR__ . '/includes/footer.php';
+<?php require_once __DIR__ . '/includes/footer.php'; ?>

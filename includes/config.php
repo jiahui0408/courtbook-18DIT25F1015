@@ -11,14 +11,24 @@ declare(strict_types=1);
  * Academic Session: Session II : 2026/2027
  */
 
-if (session_status() === PHP_SESSION_NONE) {
-    session_start();
-}
-
 const APP_NAME = 'CourtBook';
 const STUDENT_ID = '18DIT25F1015';
 const LOG_FILE = __DIR__ . '/../logs/app.log';
 const COURTBOOK_LOG_FILE = LOG_FILE;
+const SESSION_TIMEOUT_SECONDS = 600; // 10 minutes; shorten temporarily while testing Q1(f)
+
+if (session_status() === PHP_SESSION_NONE) {
+    $isHttps = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off');
+    session_set_cookie_params([
+        'lifetime' => 0,
+        'path' => '/',
+        'domain' => '',
+        'secure' => $isHttps,
+        'httponly' => true,
+        'samesite' => 'Lax',
+    ]);
+    session_start();
+}
 
 function e(?string $value): string
 {
@@ -48,5 +58,5 @@ function write_app_log(string $message): void
         mkdir($dir, 0777, true);
     }
     $line = sprintf("[%s] %s%s", date('Y-m-d H:i:s'), $message, PHP_EOL);
-    file_put_contents(COURTBOOK_LOG_FILE, $line, FILE_APPEND | LOCK_EX);
+    error_log($line, 3, COURTBOOK_LOG_FILE);
 }

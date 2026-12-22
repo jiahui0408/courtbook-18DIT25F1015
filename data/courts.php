@@ -18,7 +18,6 @@ return [
         'type' => 'Badminton',
         'normalRate' => 25.00,
         'peakRate' => 35.00,
-        'rate_per_hour' => 25.00,
     ],
     'C02' => [
         'id' => 'C02',
@@ -26,7 +25,6 @@ return [
         'type' => 'Badminton',
         'normalRate' => 25.00,
         'peakRate' => 35.00,
-        'rate_per_hour' => 25.00,
     ],
     'C03' => [
         'id' => 'C03',
@@ -34,7 +32,6 @@ return [
         'type' => 'Futsal',
         'normalRate' => 90.00,
         'peakRate' => 120.00,
-        'rate_per_hour' => 90.00,
     ],
     'C04' => [
         'id' => 'C04',
@@ -42,6 +39,12 @@ return [
         'type' => 'Tennis',
         'normalRate' => 45.00,
         'peakRate' => 60.00,
-        'rate_per_hour' => 45.00,
+    ],
+    'C05' => [
+        'id' => 'C05',
+        'name' => 'Squash Court 1',
+        'type' => 'Squash',
+        'normalRate' => 20.00,
+        'peakRate' => 30.00,
     ],
 ];
